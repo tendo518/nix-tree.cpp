@@ -1,0 +1,9 @@
+#pragma once
+
+#include <string_view>
+
+namespace nix_tree::assets {
+inline constexpr std::string_view html = R"nix_tree(@WEB_HTML@)nix_tree";
+inline constexpr std::string_view css = R"nix_tree(@WEB_CSS@)nix_tree";
+inline constexpr std::string_view js = R"nix_tree(@WEB_JS@)nix_tree";
+}  // namespace nix_tree::assets

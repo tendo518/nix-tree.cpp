@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" href="data:,">
+  <title>nix-tree</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <noscript>Enable JavaScript to browse this local dependency snapshot.</noscript>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="31" height="31" aria-hidden="true">
+        <path d="M6 6v13a6 6 0 0 0 6 6h11M6 8a7 7 0 0 0 7 7h10" fill="none" stroke="currentColor" stroke-width="2.5"/>
+        <rect x="2" y="2" width="8" height="8" rx="2" fill="currentColor"/>
+        <rect x="20" y="11" width="8" height="8" rx="2" fill="currentColor"/>
+        <rect x="20" y="21" width="8" height="8" rx="2" fill="currentColor"/>
+      </svg>
+      nix-tree
+    </div>
+    <div class="summary" id="summary"></div>
+    <label class="search">
+      <span data-icon="search"></span>
+      <input type="search" aria-label="Search all store paths" placeholder="Search packages or hashes" autocomplete="off" spellcheck="false">
+      <kbd>/</kbd>
+    </label>
+    <button class="icon" id="theme" aria-label="Toggle light and dark theme" title="Toggle theme"></button>
+    <button class="icon" id="help" aria-label="Help and keyboard shortcuts" title="Help and shortcuts (?)" data-icon="help"></button>
+  </header>
+
+  <main>
+    <section class="browser" aria-label="Package browser">
+      <div class="toolbar">
+        <div class="switch" aria-label="View">
+          <button id="tree" aria-pressed="true"><span data-icon="tree"></span>Tree</button>
+          <button id="all" aria-pressed="false"><span data-icon="list"></span>All paths</button>
+        </div>
+        <span id="matches" role="status"></span>
+        <button id="fold" title="Collapse all branches"><span data-icon="fold"></span>Collapse all</button>
+        <select id="sort" aria-label="Sort paths">
+          <option value="closure">Closure</option>
+          <option value="added">Added</option>
+          <option value="nar">NAR</option>
+          <option value="name">Name</option>
+        </select>
+      </div>
+      <div class="columns grid">
+        <button data-sort="name">Package</button>
+        <button data-sort="closure">Closure</button>
+        <button data-sort="added">Added</button>
+        <button data-sort="nar">NAR</button>
+      </div>
+      <div id="viewport" tabindex="0" role="tree" aria-label="Store paths">
+        <div id="rows"></div>
+        <div id="empty" hidden>
+          <span data-icon="search"></span>
+          <strong>No matching paths</strong>
+          <button id="clear">Clear search</button>
+        </div>
+      </div>
+      <footer>
+        <span><kbd>↑</kbd><kbd>↓</kbd> Select</span>
+        <span><kbd>←</kbd><kbd>→</kbd> Navigate</span>
+        <span><kbd>W</kbd> Routes</span>
+        <span><kbd>Y</kbd> Copy path</span>
+        <span id="visible"></span>
+      </footer>
+    </section>
+    <button id="shade" aria-label="Dismiss details" hidden></button>
+    <aside aria-label="Path details" id="details">
+      <div class="inspector">
+        <div class="detail-heading"><span data-icon="package"></span>Path details
+          <button id="close" class="icon" aria-label="Close details" data-icon="close"></button>
+        </div>
+        <h1 id="name"></h1>
+        <div class="path">
+          <code id="path"></code>
+          <button id="copy" class="icon" title="Copy store path (Y)" aria-label="Copy store path" data-icon="copy"></button>
+        </div>
+        <div id="sizes"></div>
+        <div class="keys"><span data-icon="shield"></span><span id="keys"></span></div>
+        <button id="reveal" hidden><span data-icon="tree"></span>Reveal in tree<span data-icon="right"></span></button>
+        <button id="routes"><span data-icon="route"></span>Dependency routes<span data-icon="right"></span></button>
+      </div>
+      <div class="relations">
+        <button id="deps" aria-pressed="true">Dependencies <span></span></button>
+        <button id="parents" aria-pressed="false">Used by <span></span></button>
+      </div>
+      <div id="links"></div>
+    </aside>
+  </main>
+  <dialog aria-labelledby="title">
+    <div class="dialog-head"><h2 id="title"></h2><button class="icon" data-icon="close" aria-label="Close"></button></div>
+    <div id="content"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <script type="application/json" id="graph"><!-- graph data --></script>
+  <script src="/app.js"></script>
+</body>
+</html>
