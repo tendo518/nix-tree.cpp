@@ -1,4 +1,4 @@
-#include "nix-tree/BrickApp.h"
+#include "nix-tree/Tui.h"
 
 #include <ncurses.h>
 

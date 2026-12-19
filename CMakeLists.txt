@@ -61,7 +61,7 @@ target_include_directories(nix-tree-lib PUBLIC ${CURSES_INCLUDE_DIRS})
 
 # ---- Executable ------------------------------------------------------------
 
-add_executable(nix-tree src/Main.cpp src/BrickApp.cpp src/WebServer.cpp)
+add_executable(nix-tree src/Main.cpp src/Tui.cpp src/WebServer.cpp)
 target_include_directories(nix-tree PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${MICROHTTPD_INCLUDE_DIR})
 target_link_libraries(nix-tree PRIVATE nix-tree-lib ${MICROHTTPD_LIBRARY} Threads::Threads)
 install(TARGETS nix-tree RUNTIME DESTINATION bin)

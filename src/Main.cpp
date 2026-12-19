@@ -15,11 +15,11 @@
 #include <thread>
 #include <vector>
 
-#include "nix-tree/BrickApp.h"
 #include "nix-tree/PathStats.h"
 #include "nix-tree/Progress.h"
 #include "nix-tree/StorePath.h"
 #include "nix-tree/Timing.h"
+#include "nix-tree/Tui.h"
 #include "nix-tree/Web.h"
 
 #ifndef NIX_TREE_VERSION
@@ -50,11 +50,11 @@ void printHelp() {
          "[--version] "
          "[--derivation] [--impure] [--dot | --web [--port PORT] | --html] "
          "[--timing]\n\n"
-         "  Interactively browse dependency graphs of Nix derivations.\n\n"
+         "  Browse Nix dependencies in a terminal or web browser.\n\n"
          "Available options:\n"
          "  INSTALLABLE              A store path or a flake reference.\n"
-         "                           Paths default to \"~/.nix-profile\" and "
-         "\"/var/run/current-system\"\n"
+         "                           Defaults to available user and Home Manager\n"
+         "                           profiles and the current system.\n"
          "  --store STORE            The URL of the Nix store, e.g. \"daemon\" "
          "or "
          "\"https://cache.nixos.org\"\n"

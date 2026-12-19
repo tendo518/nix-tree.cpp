@@ -3,5 +3,13 @@
 /cmake-build-*/
 /CMakeUserPresets.json
 /compile_commands.json
+
+# Local Nix builds and development shells
 /result
 /result-*
+/.direnv/
+
+# Local snapshots, graph exports and Python test caches
+/*.html
+/*.dot
+__pycache__/
