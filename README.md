@@ -1,126 +1,151 @@
 # nix-tree.cpp
 
-Browse Nix dependencies in a terminal or a web browser. Find large closures,
-trace why a package is present, or export an interactive snapshot.
+[简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Terminal](#terminal) · [Web](#web) · [Development](#development)
 
-This standalone C++20 port of [nix-tree](https://github.com/utdemir/nix-tree)
-keeps the executable name `nix-tree`. It uses the Nix CLI (`nix` and
-`nix-instantiate`) to read the store.
+Explore Nix dependencies in a terminal or browser. Search for a package,
+trace which paths pulled it in, and see how much of its closure is shared.
+Save the same interactive graph as a single HTML file to open offline.
+
+This C++20 port of [nix-tree](https://github.com/utdemir/nix-tree) keeps
+the command name `nix-tree`.
+
+![Terminal showing two routes from nix to nix-flake, directly and through nix-cmd](docs/images/terminal.png)
 
 ## Quick start
 
-From the project directory with Nix flakes enabled, run either interface.
+With Nix flakes enabled, try it without installing anything into your profile.
 
-```bash
-nix run . -- /run/current-system
-nix run . -- --web /run/current-system
+```sh
+# Browse the available user profiles and current system
+nix run github:tendo518/nix-tree.cpp
+
+# Serve the current NixOS closure on localhost
+nix run github:tendo518/nix-tree.cpp -- --web /run/current-system
 ```
 
-To build locally, run `nix build` or `nix-build .` with a configured
-`<nixpkgs>`. Both produce `./result/bin/nix-tree`. You can use this path
-alongside an existing installation of the Haskell version.
+For a small example, build the tool and browse its own dependencies.
+The remaining examples use this local executable.
 
-Without an installable, nix-tree looks for the user profile, Home Manager
-profile and current system. You can also pass several installables, store
-paths or flake references. Use `--derivation` to see build dependencies.
-
-## Browser
-
-```bash
-# Print a local URL and serve until Ctrl+C
-./result/bin/nix-tree --web /run/current-system
-
-# Choose a fixed port
-./result/bin/nix-tree --web --port 8080 ~/.nix-profile
-
-# Write an interactive file that opens offline without a running server
-./result/bin/nix-tree --html /run/current-system > dependencies.html
+```sh
+nix build github:tendo518/nix-tree.cpp
+./result/bin/nix-tree ./result
 ```
 
-Open the printed URL in your browser. The read-only server binds to
-`127.0.0.1` and picks a free port unless you specify one. It serves the
-snapshot taken at startup. Restart it to pick up changes to a profile.
-The offline HTML file contains all store paths, relationships, sizes and
-signature key names in the snapshot. Review it before sharing.
+Press `/`, type `ncurses`, then press `Enter` to jump to the first match.
+Press `w` to see which packages pull it in. Select a route and press `Enter` to
+follow it, or `Esc` to return. Press `q` to quit.
 
-- Expand a branch with the arrow beside its name. Shared dependencies can
-  appear in multiple branches. **All paths** lists each store path once.
-- Select a row to see its full path, signature keys, direct dependencies
-  and the paths that use it. On small screens, tap a row to open details.
-- Select a heading to sort or reverse the order. On narrow screens, use
-  the sort menu to choose which size to display.
-- Press `/` to search by name, hash or store path. Press Enter to reveal
-  a shortest route in the tree. Escape restores the previous selection.
-- **Dependency routes** includes the current and shortest routes. The
-  browser lists up to 50 routes and limits extra work on large graphs.
-- Press `?` for shortcuts and size definitions. Navigation, search and
-  sorting run in the browser without further Nix commands.
+## Reading the sizes
+
+In the screenshot, `nix-flake` has a **168.66 MiB** closure but adds just
+**869 KiB**. Other branches already reach all of its dependencies.
+
+| Column | What it counts |
+| --- | --- |
+| **Closure** | The selected path and everything it depends on, counting each store path once. |
+| **Added** | The bytes that would become unreachable from all selected roots if this path were removed from the graph. |
+| **NAR** | The size of the selected path alone in Nix archive format. |
+
+Sort by **Added** to find dependencies that contribute the most unique data.
+The values depend on the roots you chose. Other profiles and generations may
+still reference those paths, so garbage collection can reclaim a different amount.
 
 ## Terminal
 
-At a single root the list below it previews its direct dependencies.
-Press Enter to browse them. The layout switches between one, two and three
-columns based on the available width and the previous level. Narrow tables
-prioritize the active size metric. The minimum terminal size is 36 × 10.
-
 | Keys | Action |
 | --- | --- |
-| `j` / `k`, ↓ / ↑ | Select the next or previous path |
-| `h` / `l`, ← / → | Go back or enter the selected path |
-| `Enter` | Open dependencies or follow a search result or route |
-| `PgUp` / `PgDn` | Move by one visible page |
-| `Home` / `End` | Jump to the first or last item |
-| `v` | Toggle between a full-width list and automatic layout |
-| `s` | Sort by closure size, added size, NAR size or name |
-| `i` | Inspect the full store path, signatures and scrollable parent list |
-| `/` | Search by name or hash. Use ↑↓ to select and ←→ to edit |
-| `w` | Show route summaries. Use `v` for full routes, ←→ to scroll and Home/End to see either end |
-| `y` | Copy the store path using xsel, xclip, wl-copy or pbcopy |
-| `?` | Show help and the size glossary |
+| `j` / `k`, ↓ / ↑ | Move down or up |
+| `h` / `l`, ← / → | Go back or browse dependencies |
+| `Enter` | Open the selection or follow a search result or route |
+| `PgUp` / `PgDn`, `Home` / `End` | Move a page or jump to either end |
+| `/` | Search by name or hash. Use ↑ / ↓ to select and ← / → to edit |
+| `w` | Show dependency routes. Press `v` for full routes and ← / → to scroll |
+| `s` | Cycle through closure size, added size, NAR size and name |
+| `v` | Switch between a full-width list and the automatic layout |
+| `i` | Inspect the store path, signature keys and direct parents |
+| `y` | Copy the full store path |
+| `?` | Show shortcuts and size definitions |
 | `Esc` | Close a dialog or quit. Outside search, `q` also works |
 
-The search index is built on first use. The route dialog lists up to 10,000
-routes and stops after one million node visits. Set `NO_COLOR=1` for a
-monochrome terminal.
+The layout adapts to the terminal down to 36 columns by 10 rows. Set
+`NO_COLOR=1` for monochrome output. Copying uses `xsel`, `xclip`, `wl-copy`
+or `pbcopy`, whichever succeeds first.
 
-## Sizes and other output
+## Web
 
-- **Closure** counts the path and all its transitive dependencies once.
-- **Added** measures how much of the combined root closure disappears if
-  you remove this path. Other routes can keep shared dependencies alive.
-- **NAR** measures the path itself.
-
-```bash
-./result/bin/nix-tree --dot /run/current-system > graph.dot
-./result/bin/nix-tree --timing ~/.nix-profile
-./result/bin/nix-tree --help
+```sh
+./result/bin/nix-tree --web ./result
+./result/bin/nix-tree --web --port 8080 ./result
+./result/bin/nix-tree --html ./result > dependencies.html
 ```
 
-`--timing` or `NIX_TREE_TIMING=1` prints a breakdown to stderr after exit.
-Startup timing excludes time spent browsing. DOT export skips statistics
-and search indexing. Choose only one of `--web`, `--html` and `--dot`.
+Open the printed URL. The read-only server listens on `127.0.0.1` and picks
+a free port by default. Stop it with Ctrl+C. Restart it to refresh the snapshot.
+
+![Web tree with nix-flake selected, its sizes and direct dependencies in the details panel](docs/images/web.png)
+
+- **Tree** shows a path under each parent that references it. **All paths**
+  lists each store path once. Click a column heading to sort or reverse it.
+- Press `/` to search by name, hash or full path. Press `Enter` to reveal a
+  shortest route. **Used by** shows direct parents.
+- Press `w` for **Dependency routes**. Both interfaces retain the current
+  and a shortest route. To keep large graphs responsive, the browser lists
+  up to 50 routes and the terminal up to 10,000. Traversal limits can reduce these counts.
+
+The HTML export embeds the graph, scripts and styles. Anyone with a browser
+can explore it offline. Review the store paths, relationships, sizes and
+signature key names before sharing the file.
+
+## More examples
+
+```sh
+# Explore two roots together on NixOS
+./result/bin/nix-tree ./result /run/current-system
+
+# Inspect build dependencies from a directory containing flake.nix
+./result/bin/nix-tree --derivation .
+
+# Export Graphviz DOT and write timings to stderr
+./result/bin/nix-tree --dot --timing ./result > graph.dot
+```
+
+Pass store paths, profiles or flake references. If a flake output is missing
+from the store, build it first or use `--derivation` to inspect the build graph.
+Use `--store` to select a store, `--file` to resolve attributes from a Nix file,
+and `--impure` to allow impure evaluation. Run `./result/bin/nix-tree --help`
+for the full CLI.
+
+Choose one output mode per invocation (`--web`, `--html` or `--dot`).
+`--timing` or `NIX_TREE_TIMING=1` reports timings on exit. Startup time
+excludes time spent browsing.
 
 ## Development
 
-The build uses CMake 3.18 or newer, a C++20 compiler, ncurses, libmicrohttpd and
-nlohmann_json. Browser assets in `web/` are compiled into the executable.
-No JavaScript build tool or external web service is required.
+```sh
+git clone https://github.com/tendo518/nix-tree.cpp.git
+cd nix-tree.cpp
+nix build
+nix flake check
 
-```bash
-nix develop  # or nix-shell
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
-cmake --build build-release -j4
-ctest --test-dir build-release --output-on-failure
-./build-release/nix-tree --web /run/current-system
+# For incremental builds
+nix develop
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j4
+ctest --test-dir build --output-on-failure
+./build/nix-tree ./result
 ```
 
-CMake uses installed nlohmann_json and Catch2 packages when available and
-falls back to FetchContent. To omit tests and Catch2, configure with
-`-DBUILD_TESTING=OFF`. Python 3 enables the CLI, pseudo-terminal and loopback
-integration tests. The server test skips builders that forbid loopback sockets.
-Run `nix flake check` to build and test the packaged executable.
+With a configured `<nixpkgs>`, `nix-build .` and `nix-shell` also work.
+At runtime, keep `nix` and `nix-instantiate` on `PATH`.
+
+For a direct CMake build, use CMake 3.18+, a C++20 compiler, ncurses,
+libmicrohttpd and nlohmann_json. CMake embeds [the web UI](web/) into the
+binary. No Node.js toolchain is needed. CMake fetches nlohmann_json and
+Catch2 3 if missing. Python 3 enables the CLI, terminal and loopback tests.
+The server test skips environments that forbid loopback sockets.
+Use `-DBUILD_TESTING=OFF` to skip tests and the Catch2 dependency.
 
 ## License
 
-[BSD 3-Clause](LICENSE). The original Haskell implementation is by Utku Demir
-and contributors.
+[BSD 3-Clause](LICENSE). Based on the original Haskell implementation
+by Utku Demir and contributors.
