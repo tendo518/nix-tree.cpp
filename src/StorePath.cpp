@@ -6,12 +6,12 @@
 #include <nlohmann/json.hpp>
 
 #include <array>
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <future>
 #include <poll.h>
 #include <set>
 #include <sstream>
@@ -297,6 +297,9 @@ struct PathInfoOptions {
   bool isRecursive = false;
   bool isDerivation = false;
   bool isImpure = false;
+  // Flake references and --file need the feature gate. Plain store paths do
+  // not, so the common path can avoid both version detection and this flag.
+  bool needsExperimentalFeatures = true;
   std::optional<std::string> storeURL;
   std::optional<std::string> file;
 };
@@ -318,7 +321,7 @@ getPathInfo(const NixStore& nixStore, NixVersion nixVersion,
     args.push_back("--file");
     args.push_back(*opts.file);
   }
-  if (supportsDerivation) {
+  if (supportsDerivation && opts.needsExperimentalFeatures) {
     args.push_back("--extra-experimental-features");
     args.push_back("nix-command flakes");
   }
@@ -384,18 +387,44 @@ void withStoreEnv(const StoreEnvOptions& opts,
                   const std::vector<Installable>& installables,
                   const std::function<void(const StoreEnv<Unit>&)>& cb,
                   Timing* timing, Progress* progress) {
-  // getNixVersion and getStoreDir are independent — run them concurrently.
+  // The default store directory is fixed by Nix. Avoid starting
+  // nix-instantiate for the common case, while retaining the query for a
+  // custom store URL.
   if (progress) progress->indeterminate("querying nix");
-  auto verFut = std::async(std::launch::async, [timing] {
-    Timing::Section ts(timing, "  nix version");
-    return getNixVersion();
-  });
   NixStore nixStore;
   {
     Timing::Section ts(timing, "  store dir");
-    nixStore = getStoreDir(opts.storeURL);
+    nixStore = opts.storeURL ? getStoreDir(opts.storeURL)
+                             : mkNixStore("/nix/store");
   }
-  NixVersion nixVersion = verFut.get();
+
+  // Store paths do not require flake evaluation. Resolve symlinks locally so
+  // the recursive path-info request can also identify the roots. This merges
+  // the old roots and closure requests into one Nix invocation.
+  std::vector<StoreName> directRoots;
+  bool directStorePaths = !opts.file && !opts.isDerivation;
+  if (directStorePaths) {
+    directRoots.reserve(installables.size());
+    for (const auto& installable : installables) {
+      std::error_code ec;
+      auto resolved = fs::canonical(installable.text, ec);
+      auto name = ec ? std::optional<StoreName>{}
+                     : mkStoreName(nixStore, resolved.string());
+      if (!name) {
+        directStorePaths = false;
+        break;
+      }
+      directRoots.push_back(std::move(*name));
+    }
+  }
+
+  // Only installables requiring evaluation need Nix version detection. The
+  // old version is still supported for flake/file/derivation invocations.
+  NixVersion nixVersion = NixVersion::Newer;
+  if (!directStorePaths) {
+    Timing::Section ts(timing, "  nix version");
+    nixVersion = getNixVersion();
+  }
 
   if (opts.isDerivation && nixVersion < NixVersion::Nix2_4) {
     std::fprintf(stderr,
@@ -409,28 +438,46 @@ void withStoreEnv(const StoreEnvOptions& opts,
   rootOpts.isImpure = opts.isImpure;
   rootOpts.storeURL = opts.storeURL;
   rootOpts.file = opts.file;
+  rootOpts.needsExperimentalFeatures = !directStorePaths;
   std::vector<StorePath<Unit>> rootsRaw;
-  {
-    Timing::Section ts(timing, "  path-info roots");
-    if (progress) progress->indeterminate("querying roots");
-    rootsRaw = getPathInfo(nixStore, nixVersion, rootOpts, installables);
-  }
-
-  if (rootsRaw.empty()) throw std::runtime_error("No matching store paths");
-
-  // Fetch the full closure by re-querying the root store paths.
-  std::vector<Installable> rootInstallables;
-  for (const auto& r : rootsRaw)
-    rootInstallables.push_back({storeNameToPath(r.name)});
-
   PathInfoOptions closureOpts = rootOpts;
   closureOpts.isRecursive = true;
-  closureOpts.file.reset();  // The roots have already been resolved to store paths.
+  std::vector<Installable> closureInstallables = installables;
+  if (!directStorePaths) {
+    {
+      Timing::Section ts(timing, "  path-info roots");
+      if (progress) progress->indeterminate("querying roots");
+      rootsRaw = getPathInfo(nixStore, nixVersion, rootOpts, installables);
+    }
+
+    if (rootsRaw.empty()) throw std::runtime_error("No matching store paths");
+
+    // Fetch the full closure by re-querying the root store paths. This keeps
+    // flake and --file resolution separate from the recursive query.
+    closureInstallables.clear();
+    for (const auto& r : rootsRaw)
+      closureInstallables.push_back({storeNameToPath(r.name)});
+    closureOpts.file.reset();
+    closureOpts.needsExperimentalFeatures = false;
+  }
   std::vector<StorePath<Unit>> closure;
   {
     Timing::Section ts(timing, "  path-info closure");
     if (progress) progress->indeterminate("fetching closure");
-    closure = getPathInfo(nixStore, nixVersion, closureOpts, rootInstallables);
+    closure =
+        getPathInfo(nixStore, nixVersion, closureOpts, closureInstallables);
+  }
+
+  if (directStorePaths) {
+    rootsRaw.reserve(directRoots.size());
+    for (const auto& root : directRoots) {
+      auto it = std::find_if(closure.begin(), closure.end(),
+                             [&](const auto& path) { return path.name == root; });
+      if (it == closure.end())
+        throw std::runtime_error("Root not found in recursive path-info: " +
+                                 storeNameToPath(root));
+      rootsRaw.push_back(*it);
+    }
   }
 
   StoreEnv<Unit> env;
