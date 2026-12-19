@@ -402,6 +402,7 @@ void withStoreEnv(const StoreEnvOptions& opts,
   // the recursive path-info request can also identify the roots. This merges
   // the old roots and closure requests into one Nix invocation.
   std::vector<StoreName> directRoots;
+  std::set<StoreName> directRootSet;
   bool directStorePaths = !opts.file && !opts.isDerivation;
   if (directStorePaths) {
     directRoots.reserve(installables.size());
@@ -414,7 +415,8 @@ void withStoreEnv(const StoreEnvOptions& opts,
         directStorePaths = false;
         break;
       }
-      directRoots.push_back(std::move(*name));
+      if (directRootSet.insert(*name).second)
+        directRoots.push_back(std::move(*name));
     }
   }
 
