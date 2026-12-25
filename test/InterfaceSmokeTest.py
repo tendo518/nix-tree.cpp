@@ -60,7 +60,16 @@ def check_tui(command, env):
             expect(b"Why depends", b"\x1bw")
             expect(b"Summary", b"v")
             os.write(master, b"qq")
-            assert child.wait(timeout=4) == 0
+            # Keep draining while the child exits: endwin() still writes the
+            # terminal restore sequence, and on macOS a PTY whose master is not
+            # being read blocks the writer, so wait() alone would deadlock.
+            deadline = time.monotonic() + 4
+            while child.poll() is None:
+                remaining = deadline - time.monotonic()
+                assert remaining > 0, "TUI did not exit after 'qq'"
+                if selector.select(remaining):
+                    os.read(master, 8192)
+            assert child.returncode == 0
     finally:
         if child.poll() is None:
             child.kill()
